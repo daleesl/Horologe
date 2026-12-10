@@ -196,7 +196,7 @@ document.addEventListener("DOMContentLoaded", () => {
         chatBox.scrollTop = chatBox.scrollHeight;
         saveChatState();
 
-        fetch("/HOROLOGE/actions/watchAssistant.php", {
+        fetch("../actions/watchAssistant.php", {
             method: "POST",
             headers: { "Content-Type": "application/x-www-form-urlencoded" },
             body: "prompt=" + encodeURIComponent(message)
