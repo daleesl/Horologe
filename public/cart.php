@@ -17,7 +17,7 @@ function formatPrice($value)
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Collections</title>
+    <title>Your Collection - Horologe</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet"
         integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
     <link rel="stylesheet" href="../assets/css/styles.css">
@@ -25,44 +25,46 @@ function formatPrice($value)
     <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@400;500;700&display=swap" rel="stylesheet">
 </head>
 
-<body class="bg-black text-secondary">
+<body class="text-secondary">
 
     <?php include '../includes/navbar.php'; ?>
 
-    <section class="py-5" style="padding-top: 100px;">
-        <div class="container-fluid px-4 px-md-5">
+    <section class="section-luxe section-ink" style="padding-top: 7rem;">
+        <div class="container">
             <div class="row mb-5">
                 <div class="col-12">
-                    <h1 class="display-4 fw-normal text-white mb-2">Your Collection</h1>
-                    <p class="text-secondary fs-6"><span id="cartCount">0</span> COLLECTIONS</p>
+                    <span class="eyebrow mb-3">Private Selection</span>
+                    <h1 class="display-3 display-luxe fw-normal text-white mb-2 font-primary">Your Collection</h1>
+                    <p class="text-secondary fs-6"><span id="cartCount">0</span> selected pieces</p>
                 </div>
             </div>
 
             <div class="row g-4">
                 <div class="col-lg-8">
-                    <div class="row align-items-center g-4 mb-4 pb-3 border-bottom border-secondary">
+                    <div class="row align-items-center g-4 mb-4 pb-3" style="border-bottom: 1px solid var(--line);">
                         <div class="col-auto" style="width: 40px;"></div>
                         <div class="col flex-grow-1">
-                            <p class="text-secondary small fw-bold mb-0" style="letter-spacing: 0.1rem;">TIMEPIECE</p>
+                            <p class="text-secondary small text-secondary-bold mb-0">TIMEPIECE</p>
                         </div>
                         <div class="col-auto" style="width: 140px;">
-                            <p class="text-secondary small fw-bold mb-0 text-center" style="letter-spacing: 0.1rem;">
+                            <p class="text-secondary small text-secondary-bold mb-0 text-center">
                                 QUANTITY</p>
                         </div>
                         <div class="col-auto" style="width: 100px;">
-                            <p class="text-secondary small fw-bold mb-0 text-end" style="letter-spacing: 0.1rem;">PRICE
+                            <p class="text-secondary small text-secondary-bold mb-0 text-end">PRICE
                             </p>
                         </div>
                     </div>
 
                     <div id="productsContainer">
                         <?php if (empty($cartItems)): ?>
-                            <div class="text-center py-5 text-secondary">
+                            <div class="glass-panel text-center p-5 text-secondary">
                                 <p>No items in your collection yet</p>
                             </div>
                         <?php else: ?>
                             <?php foreach ($cartItems as $item): ?>
-                                <div class="pb-4 mb-4 border-bottom border-secondary cart-item"
+                                <div class="pb-4 mb-4 cart-item"
+                                    style="border-bottom: 1px solid var(--line);"
                                     data-product-id="<?= htmlspecialchars($item['id'], ENT_QUOTES) ?>"
                                     data-unit-price="<?= htmlspecialchars($item['price'], ENT_QUOTES) ?>">
                                     <div class="row align-items-center g-4">
@@ -73,7 +75,7 @@ function formatPrice($value)
                                             </div>
                                         </div>
 
-                                        <div class="col-auto p-3" style="width: 175px;">
+                                        <div class="col-auto p-3 product-image-frame" style="width: 175px;">
                                             <?php
                                             $imgPath = $item['image'];
                                             if (strpos($imgPath, 'http') !== 0 && strpos($imgPath, '../') !== 0) {
@@ -109,13 +111,13 @@ function formatPrice($value)
 
                                         <div class="col-auto" style="width: 100px;">
                                             <div class="text-end">
-                                                <p class="text-white fw-semibold mb-2 item-price"
+                                                <p class="text-gold font-primary fs-5 mb-2 item-price"
                                                     data-raw-price="<?= htmlspecialchars($item['price'], ENT_QUOTES) ?>">
                                                     <?= formatPrice($item['price']) ?>
                                                 </p>
                                                 <a href="#" class="text-secondary text-decoration-none small link-remove"
                                                     data-product-id="<?= htmlspecialchars($item['id'], ENT_QUOTES) ?>">
-                                                    <i class="bi bi-trash"></i> REMOVE
+                                                    <i class="bi bi-trash"></i> Remove
                                                 </a>
                                             </div>
                                         </div>
@@ -127,9 +129,9 @@ function formatPrice($value)
                 </div>
 
                 <div class="col-lg-4">
-                    <div class="border border-secondary bg-dark p-4 rounded position-sticky"
+                    <div class="cart-summary p-4 position-sticky"
                         style="top: 100px; z-index: 1020;">
-                        <h3 class="h5 text-white mb-4 text-uppercase">SUMMARY</h3>
+                        <h3 class="h5 text-white mb-4 text-secondary-bold">SUMMARY</h3>
 
                         <div class="d-flex justify-content-between mb-3 fs-6">
                             <span class="text-secondary">SUBTOTAL</span>
@@ -141,16 +143,14 @@ function formatPrice($value)
                             <span class="text-secondary" id="shipping">COMPLIMENTARY</span>
                         </div>
 
-                        <div class="d-flex justify-content-between border-top border-secondary pt-3 mb-4">
+                        <div class="d-flex justify-content-between pt-3 mb-4" style="border-top: 1px solid var(--line);">
                             <span class="text-white fw-bold">TOTAL</span>
                             <span class="text-white fw-bold"
                                 id="total"><?= formatPrice($cartSummary['subtotal']) ?></span>
                         </div>
 
-                        <button id="proceedCheckout" class="btn btn-light w-100 fw-bold py-3 text-uppercase">PROCEED TO
-                            CHECKOUT</button>
-                        <p class="text-center text-secondary small mt-3" style="letter-spacing: 0.05rem;">SECURE
-                            CHECKOUT WITH ENCRYPTED PROTECTION</p>
+                        <button id="proceedCheckout" class="btn btn-light w-100 fw-bold py-3">Proceed to Checkout</button>
+                        <p class="text-center text-secondary small mt-3 text-secondary-bold">SECURE CHECKOUT WITH ENCRYPTED PROTECTION</p>
                     </div>
                 </div>
             </div>

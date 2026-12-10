@@ -1,73 +1,89 @@
-</nav>
-<!-- AOS Animation Library -->
+<?php
+// Set $hzNavPill = true before including to float the nav over a hero (home page).
+$hzNavPill = !empty($hzNavPill);
+$hzCurrent = basename($_SERVER['SCRIPT_NAME'] ?? '');
+
+if (empty($GLOBALS['hzSiteAssets'])) {
+    $GLOBALS['hzSiteAssets'] = true;
+    echo '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300;1,6..72,400&display=swap">' . "\n";
+    echo '<link rel="stylesheet" href="../assets/css/site.css">' . "\n";
+}
+
+$hzLinks = [
+    ['Home', 'index.php'],
+    ['Collections', 'collections.php'],
+    ['Heritage', 'heritage.php'],
+];
+$hzIcon = [
+    'bag' => '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8.5 6.6 5h10.8L19 8.5"></path><rect x="3.5" y="8.5" width="17" height="10.5"></rect><path d="M3.5 12.5h17M10.5 12.5v2h3v-2"></path></svg>',
+    'user' => '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.5" r="3.6"></circle><path d="M5 20c1.2-3.6 3.9-5.5 7-5.5s5.8 1.9 7 5.5"></path></svg>',
+    'ledger' => '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3.5" width="14" height="17"></rect><path d="M8.5 8h7M8.5 12h7M8.5 16h4"></path></svg>',
+];
+?>
+<!-- AOS Animation Library (used by the pages that have not been redesigned yet) -->
 <script src="https://unpkg.com/aos@2.3.4/dist/aos.js"></script>
 <script>
-        AOS.init({
-            duration: 1000,
-            easing: 'ease-out-quart',
-            offset: 120,
-            once: true,
-            mirror: false
-        });
-    </script>
-<nav class="navbar navbar-dark bg-black sticky-top" style="z-index: 1030;">
-    <div class="container-fluid position-relative px-4 py-3 border-bottom border-secondary d-flex align-items-center">
-        <button class="navbar-toggler d-md-none me-2" type="button" data-bs-toggle="collapse" data-bs-target="#navbarLinks"
-            aria-controls="navbarLinks" aria-expanded="false" aria-label="Toggle navigation">
-            <span class="navbar-toggler-icon"></span>
-        </button>
-
-        <!-- Mobile brand -->
-        <a class="navbar-brand d-lg-none me-auto text-white font-primary" href="index.php">HOROLOGE</a>
-
-        <!-- Desktop centered brand -->
-        <a class="navbar-brand position-absolute top-50 start-50 translate-middle d-none d-lg-block" href="index.php">
-            <span class="display-6 header font-primary text-white">HOROLOGE</span>
-        </a>
-
-        <!-- Right icons -->
-        <div class="d-flex align-items-center ms-auto">
-            <a href="cart.php" class="text-decoration-none icon-link px-3 position-relative" aria-label="Bag">
-                <i class="bi bi-bag text-white"></i>
-                <span id="cartBadge" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="font-size: 0.65rem;">
-                    <span id="cartCount">0</span>
-                </span>
-            </a>
-            <a href="orders.php" class="text-decoration-none icon-link px-3 position-relative" aria-label="Orders">
-                <i class="bi bi-receipt text-white"></i>
-                <span id="ordersBadge" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-secondary" style="font-size: 0.55rem; display:none;">0</span>
-            </a>
-            <a href="account.php" class="text-decoration-none icon-link px-3" aria-label="Account">
-                <i class="bi bi-person text-white"></i>
-            </a>
+    AOS.init({
+        duration: 1000,
+        easing: 'ease-out-quart',
+        offset: 120,
+        once: true,
+        mirror: false
+    });
+</script>
+<header class="hz hz-ink hz-nav <?= $hzNavPill ? 'hz-nav-pill' : 'hz-nav-bar-variant' ?>">
+    <div class="hz-nav-bar">
+        <div style="display:flex;align-items:center">
+            <nav class="hz-nav-wide hz-navgroup" aria-label="Main">
+                <?php foreach ($hzLinks as [$label, $href]) : ?>
+                    <a class="hz-navlink" href="<?= $href ?>"<?= $hzCurrent === $href ? ' aria-current="page"' : '' ?>><?= $label ?></a>
+                <?php endforeach; ?>
+            </nav>
+            <div class="hz-nav-narrow" style="align-items:center;margin-left:-12px">
+                <button type="button" class="hz-iconbtn" id="hzMenuOpen" aria-label="Open menu" aria-expanded="false" aria-controls="hzSheet">
+                    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h16M4 15h16"></path></svg>
+                </button>
+            </div>
         </div>
-    </div>
 
-    <!-- Bottom row: desktop/tablet always visible -->
-    <div class="w-100 border-secondary d-none d-md-block align-items-center">
-        <div class="container-fluid px-4 py-2 d-flex justify-content-center">
-            <a class="nav-link text-secondary  p-0 mx-4" href="index.php">HOME</a>
-            <a class="nav-link text-secondary  p-0 mx-4" href="collections.php">COLLECTIONS</a>
-            <a class="nav-link text-secondary  p-0 mx-4" href="heritage.php">HERITAGE</a>
-        </div>
-    </div>
+        <a class="hz-mark" href="index.php" aria-label="Horologe home">Horologe</a>
 
-    <!--mobile collapsible -->
-    <div class="w-100 border-top border-secondary d-md-none">
-        <div class="container-fluid">
-            <div class="collapse" id="navbarLinks">
-                <ul class="navbar-nav justify-content-center py-2 mx-auto">
-                    <li class="nav-item mx-2">
-                        <a class="nav-link text-secondary small" href="index.php">HOME</a>
-                    </li>
-                    <li class="nav-item mx-2">
-                        <a class="nav-link text-secondary small" href="collections.php">COLLECTIONS</a>
-                    </li>
-                    <li class="nav-item mx-2">
-                        <a class="nav-link text-secondary small" href="heritage.php">HERITAGE</a>
-                    </li>
-                </ul>
+        <div style="display:flex;align-items:center;justify-content:flex-end">
+            <div class="hz-nav-wide hz-navgroup">
+                <a class="hz-navlink" href="orders.php"<?= $hzCurrent === 'orders.php' ? ' aria-current="page"' : '' ?>><?= $hzIcon['ledger'] ?>Orders</a>
+                <a class="hz-navlink" href="account.php"<?= $hzCurrent === 'account.php' ? ' aria-current="page"' : '' ?>><?= $hzIcon['user'] ?>Account</a>
+                <a class="hz-navlink" href="cart.php" aria-label="Your Collection"<?= $hzCurrent === 'cart.php' ? ' aria-current="page"' : '' ?>><?= $hzIcon['bag'] ?>Collection<span id="cartBadge" class="hz-count hz-num" style="display:none"><span id="cartCount">0</span></span></a>
+            </div>
+            <div class="hz-nav-narrow" style="align-items:center;margin-right:-12px">
+                <a class="hz-iconbtn" href="account.php" aria-label="Account">
+                    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.5" r="3.6"></circle><path d="M5 20c1.2-3.6 3.9-5.5 7-5.5s5.8 1.9 7 5.5"></path></svg>
+                </a>
+                <a class="hz-iconbtn" href="cart.php" aria-label="Your Collection">
+                    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8.5 6.6 5h10.8L19 8.5"></path><rect x="3.5" y="8.5" width="17" height="10.5"></rect><path d="M3.5 12.5h17M10.5 12.5v2h3v-2"></path></svg>
+                    <span id="cartBadgeNarrow" class="hz-dot-count hz-num" style="display:none" aria-hidden="true">0</span>
+                </a>
             </div>
         </div>
     </div>
-</nav>
+
+    <div class="hz hz-ink hz-sheet" id="hzSheet" role="dialog" aria-modal="true" aria-label="Menu" aria-hidden="true">
+        <div class="hz-sheet-head">
+            <button type="button" class="hz-iconbtn" id="hzMenuClose" aria-label="Close menu">
+                <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"></path></svg>
+            </button>
+            <a class="hz-mark" href="index.php" style="justify-self:center;font-size:18px">Horologe</a>
+            <span></span>
+        </div>
+        <nav class="hz-sheet-nav" aria-label="Main">
+            <?php foreach ($hzLinks as [$label, $href]) : ?>
+                <a href="<?= $href ?>"><?= $label ?></a>
+            <?php endforeach; ?>
+        </nav>
+        <div class="hz-sheet-sub">
+            <a href="orders.php"><?= str_replace('width="18" height="18"', 'width="20" height="20"', $hzIcon['ledger']) ?>Orders</a>
+            <a href="account.php"><?= str_replace('width="18" height="18"', 'width="20" height="20"', $hzIcon['user']) ?>Account</a>
+            <a href="cart.php" style="border-bottom:0"><?= str_replace('width="18" height="18"', 'width="20" height="20"', $hzIcon['bag']) ?>Your Collection</a>
+        </div>
+    </div>
+</header>
+<script src="../assets/js/site-nav.js" defer></script>
