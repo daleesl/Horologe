@@ -5,16 +5,109 @@ require_once __DIR__ . '/../classes/products/ProductService.php';
 $productService = new ProductService(new ProductRepository($conn));
 $productId = isset($_GET['id']) ? trim((string) $_GET['id']) : '';
 $product = $productService->getProduct($productId);
-$relatedProducts = [];
-
-if ($product) {
-    $relatedProducts = $productService->getRelatedProducts($product['category'], $productId, 4);
-}
 
 function formatPrice($value)
 {
     return '$' . number_format((float)$value, 0, '.', ',');
 }
+
+function e($value)
+{
+    return htmlspecialchars((string) $value, ENT_QUOTES);
+}
+
+// The catalogue stores "MontBlac"; always display "Montblanc".
+function brandName($brand)
+{
+    return strcasecmp(trim((string) $brand), 'MontBlac') === 0 ? 'Montblanc' : trim((string) $brand);
+}
+
+function stockLine($stock)
+{
+    if ($stock <= 0) {
+        return 'Sold out';
+    }
+    return $stock <= 5 ? 'Only ' . $stock . ' left' : 'In stock';
+}
+
+// Round-robin across brands so a long run of one house does not fill the grid.
+function pdMix(array $list)
+{
+    $groups = [];
+    foreach ($list as $p) {
+        $groups[brandName($p['brand'])][] = $p;
+    }
+    $mixed = [];
+    $round = 0;
+    do {
+        $added = false;
+        foreach ($groups as $g) {
+            if (isset($g[$round])) {
+                $mixed[] = $g[$round];
+                $added = true;
+            }
+        }
+        $round++;
+    } while ($added);
+    return $mixed;
+}
+
+function pdCard($w)
+{
+    $brand = brandName($w['brand']);
+    $stock = (int) ($w['stock'] ?? 0);
+    $tag = $stock <= 0 ? 'Sold out' : ($stock <= 5 ? 'Last pieces' : '');
+    ob_start(); ?>
+    <a class="pd-card" href="viewProduct.php?id=<?= e(rawurlencode($w['id'])) ?>">
+        <span class="pd-card-media">
+            <?php if ($tag !== '') : ?><span class="pd-card-tag"><?= e($tag) ?></span><?php endif; ?>
+            <img src="<?= e($w['image']) ?>" alt="" loading="lazy" decoding="async">
+        </span>
+        <span class="pd-card-brand"><?= e($brand) ?></span>
+        <span class="pd-card-name"><?= e($w['model']) ?></span>
+        <span class="pd-card-rule" aria-hidden="true"></span>
+        <span class="pd-card-price hz-num"><?= formatPrice($w['price']) ?></span>
+    </a>
+    <?php return ob_get_clean();
+}
+
+$moreSets = [];
+if ($product) {
+    $same = [];
+    $other = [];
+    foreach ($productService->getAllProducts() as $p) {
+        if ($p['id'] === $product['id'] || empty($p['image'])) {
+            continue;
+        }
+        if (strcasecmp(trim($p['brand']), trim($product['brand'])) === 0) {
+            $same[] = $p;
+        } else {
+            $other[] = $p;
+        }
+    }
+    $otherMix = pdMix($other);
+    $all = array_slice(array_merge(array_slice($same, 0, 4), $otherMix), 0, 8);
+    if ($all) {
+        $moreSets[] = ['slug' => 'all', 'label' => 'All', 'items' => $all];
+        if ($same && $other) {
+            $moreSets[] = ['slug' => 'same', 'label' => brandName($product['brand']), 'items' => array_slice($same, 0, 8)];
+            $moreSets[] = ['slug' => 'other', 'label' => 'Other houses', 'items' => array_slice($otherMix, 0, 8)];
+        }
+    }
+}
+
+$houseLogos = [
+    ['Cartier', 'cartier'],
+    ['Montblanc', 'montblanc'],
+    ['Patek Philippe', 'patek-philippe'],
+    ['Rolex', 'rolex'],
+];
+
+$arrowRight = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M14 7l5 5-5 5"></path></svg>';
+$arrowLeft = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M10 7l-5 5 5 5"></path></svg>';
+$arrowDown = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M7 14l5 5 5-5"></path></svg>';
+
+$GLOBALS['hzSiteAssets'] = true; // site.css and fonts are linked in <head>
 ?>
 <!doctype html>
 <html lang="en">
@@ -22,149 +115,173 @@ function formatPrice($value)
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Product Details - Horologe</title>
+    <title><?= $product ? e(brandName($product['brand']) . ' ' . $product['model']) . ' - Horologe' : 'Product Details - Horologe' ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet"
         integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
-    <link rel="stylesheet" href="../assets/css/styles.css">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons/font/bootstrap-icons.css">
-    <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;0,6..72,500;1,6..72,300;1,6..72,400&display=swap">
+    <link rel="stylesheet" href="../assets/css/site.css">
+    <link rel="stylesheet" href="../assets/css/product.css">
 </head>
 
-<body class="bg-black text-white">
+<body class="pd-body">
 
     <?php include '../includes/navbar.php'; ?>
 
-    <section class="py-5" style="padding-top: 100px;">
-        <div class="container-fluid px-4 px-md-5">
-            <?php if (!$product) : ?>
-                <div class="row mb-5">
-                    <div class="col-12 text-center">
-                        <h2 class="text-white mb-3">Product not found</h2>
-                        <a href="collections.php" class="btn btn-light">Back to Collections</a>
-                    </div>
+    <main class="hz hz-ivory pd" id="pdPage">
+        <?php if (!$product) : ?>
+            <section class="pd-missing">
+                <div class="hz-wrap">
+                    <h1 class="hz-h1">Product not found</h1>
+                    <p class="hz-body">We could not find that piece. It may have left the collection.</p>
+                    <a href="collections.php" class="pd-btn pd-btn-primary">Back to Collections</a>
                 </div>
-            <?php else : ?>
-                <div class="row mb-5">
-                    <div class="col-12">
-                        <a href="collections.php" class="text-secondary text-decoration-none d-inline-flex align-items-center gap-2">
-                            <i class="bi bi-arrow-left"></i>
-                            <span>BACK TO COLLECTIONS</span>
-                        </a>
-                    </div>
+            </section>
+        <?php else : ?>
+            <?php
+            $stock = (int) ($product['stock'] ?? 0);
+            $inStock = $stock > 0;
+            $brand = brandName($product['brand']);
+            $fullName = $brand . ' ' . $product['model'];
+            $description = trim((string) ($product['description'] ?? ''));
+            if ($description === '') {
+                $description = 'Premium luxury timepiece crafted with precision and elegance.';
+            }
+            ?>
+            <section class="pd-band" aria-label="<?= e($fullName) ?>">
+                <div class="pd-media" id="productImageContainer">
+                    <img id="productImage" class="pd-photo" src="<?= e($product['image']) ?>" alt="<?= e($fullName) ?> watch" decoding="async" fetchpriority="high">
                 </div>
 
-                <div class="row g-5 align-items-center">
-                    <div class="col-lg-6 d-flex justify-content-center">
-                        <div id="productImageContainer" class="ratio ratio-1x1 w-100" style="max-width: 500px;">
-                            <img id="productImage" src="<?= htmlspecialchars($product['image'], ENT_QUOTES) ?>" alt="<?= htmlspecialchars($product['name'], ENT_QUOTES) ?>" class="w-100 h-100 object-fit-contain">
-                        </div>
-                    </div>
+                <div class="pd-info">
+                    <a href="collections.php" class="pd-back pd-in" style="--i:0"><?= $arrowLeft ?><span>Back to collections</span></a>
 
-                    <div class="col-lg-6">
-                        <div class="mb-4">
-                            <span id="productCategory" class="border border-secondary text-secondary px-3 py-2 d-inline-block small fw-bold text-uppercase"><?= htmlspecialchars($product['category'], ENT_QUOTES) ?></span>
-                        </div>
+                    <p class="pd-meta pd-in" style="--i:1">
+                        <span class="hz-num"><?= e($product['id']) ?></span>
+                        <span class="pd-stock<?= $stock <= 0 ? ' is-out' : ($stock <= 5 ? ' is-low' : '') ?>"><?= e(stockLine($stock)) ?></span>
+                    </p>
 
-                        <h1 id="productName" class="display-4 fw-normal mb-4"><?= htmlspecialchars($product['name'], ENT_QUOTES) ?></h1>
+                    <h1 id="productName" class="pd-title">
+                        <span class="pd-mask"><span class="pd-brand"><?= e($brand) ?></span></span>
+                        <span class="pd-mask"><span class="pd-model"><?= e($product['model']) ?></span></span>
+                    </h1>
 
-                        <div class="mb-3">
-                            <p id="productPrice" class="fs-3 fw-bold mb-1"><?= formatPrice($product['price']) ?></p>
-                            <p class="text-secondary mb-0 product-stock" data-product-id="<?= htmlspecialchars($product['id'], ENT_QUOTES) ?>">Stock: <span class="stock-count"><?= (int)($product['stock'] ?? 0) ?></span></p>
-                        </div>
+                    <p id="productDescription" class="pd-desc pd-in" style="--i:2"><?= e($description) ?></p>
 
-                        <div class="mb-5">
-                            <p id="productDescription" class="fs-5 text-secondary mb-0"><?= htmlspecialchars($product['description'] ?? 'Premium luxury timepiece crafted with precision and elegance.', ENT_QUOTES) ?></p>
-                        </div>
+                    <ul class="pd-facts pd-in" style="--i:3">
+                        <li>
+                            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10l8-6 8 6v10M9 20v-6h6v6"></path></svg>
+                            <span class="pd-fact-l">Maison</span>
+                            <span class="pd-fact-v"><?= e($brand) ?></span>
+                        </li>
+                        <li>
+                            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8l8-4 8 4-8 4-8-4zM4 8v8l8 4 8-4V8M12 12v8"></path></svg>
+                            <span class="pd-fact-l">Available</span>
+                            <span class="pd-fact-v hz-num product-stock" data-product-id="<?= e($product['id']) ?>"><span class="stock-count"><?= $stock ?></span> <?= $stock === 1 ? 'piece' : 'pieces' ?></span>
+                        </li>
+                        <li>
+                            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6l7-3zM9 12l2 2 4-4"></path></svg>
+                            <span class="pd-fact-l">Provenance</span>
+                            <span class="pd-fact-v">Authenticated</span>
+                        </li>
+                    </ul>
 
-                        <div class="mb-4">
-                            <label for="quantityInput" class="form-label fw-bold text-uppercase small">QUANTITY</label>
-                            <div class="input-group" style="max-width: 150px;">
-                                <button class="btn btn-outline-secondary" type="button" id="decreaseQty">
-                                    <i class="bi bi-dash"></i>
-                                </button>
-                                <input type="number" id="quantityInput" class="form-control text-center" value="1" min="1">
-                                <button class="btn btn-outline-secondary" type="button" id="increaseQty">
-                                    <i class="bi bi-plus"></i>
-                                </button>
+                    <div class="pd-buy pd-in" style="--i:4">
+                        <div class="pd-buy-row">
+                            <p id="productPrice" class="pd-price hz-num"><?= formatPrice($product['price']) ?></p>
+                            <div class="pd-qty-wrap">
+                                <label for="quantityInput" class="pd-qty-label hz-label">Quantity</label>
+                                <div class="pd-qty">
+                                    <button class="pd-step" type="button" id="decreaseQty" aria-label="Decrease quantity"<?= $inStock ? '' : ' disabled' ?>>
+                                        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M6 12h12"></path></svg>
+                                    </button>
+                                    <input type="number" id="quantityInput" class="pd-qty-input hz-num" value="1" min="1"<?= $inStock ? ' max="' . $stock . '"' : ' disabled' ?> inputmode="numeric">
+                                    <button class="pd-step" type="button" id="increaseQty" aria-label="Increase quantity"<?= $inStock ? '' : ' disabled' ?>>
+                                        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M6 12h12M12 6v12"></path></svg>
+                                    </button>
+                                </div>
                             </div>
                         </div>
 
-                        <div class="mb-5">
-                            <?php $inStock = (int)($product['stock'] ?? 0) > 0; ?>
-                            <button class="btn btn-light w-100 fw-bold py-3 add-to-cart-btn" id="addToCartBtn"
-                                data-product-id="<?= htmlspecialchars($product['id'], ENT_QUOTES) ?>"
-                                data-product-name="<?= htmlspecialchars($product['name'], ENT_QUOTES) ?>"
-                                data-product-price="<?= htmlspecialchars($product['price'], ENT_QUOTES) ?>"
-                                data-product-image="<?= htmlspecialchars($product['image'], ENT_QUOTES) ?>"
-                                data-product-category="<?= htmlspecialchars($product['category'], ENT_QUOTES) ?>"
-                                data-restore-label="ADD TO COLLECTION"
+                        <div class="pd-actions">
+                            <button type="button" class="pd-btn pd-btn-primary add-to-cart-btn" id="addToCartBtn"
+                                data-product-id="<?= e($product['id']) ?>"
+                                data-product-name="<?= e($product['name']) ?>"
+                                data-product-price="<?= e($product['price']) ?>"
+                                data-product-image="<?= e($product['image']) ?>"
+                                data-product-category="<?= e($product['category']) ?>"
+                                data-restore-label="Add to Collection"
                                 <?= $inStock ? '' : 'disabled' ?>>
-                                <?= $inStock ? 'ADD TO COLLECTION' : 'OUT OF STOCK' ?>
+                                <?= $inStock ? 'Add to Collection' : 'Out of Stock' ?>
                             </button>
+                            <a href="#pdSpecs" class="pd-btn pd-btn-ghost" id="pdMore">More details<?= $arrowDown ?></a>
                         </div>
 
-                        <!-- Features -->
-                        <div class="row g-4 mt-5 pt-5 border-top border-secondary">
-                            <div class="col-md-4 text-center">
-                                <div class="mb-3">
-                                    <i class="bi bi-truck fs-4"></i>
-                                </div>
-                                <p class="text-secondary small fw-bold text-uppercase mb-1">EXPRESS DELIVERY</p>
-                                <p class="text-secondary small">Fast & Secure Shipping</p>
-                            </div>
-                            <div class="col-md-4 text-center">
-                                <div class="mb-3">
-                                    <i class="bi bi-shield-check fs-4"></i>
-                                </div>
-                                <p class="text-secondary small fw-bold text-uppercase mb-1">CERTIFIED AUTHENTIC</p>
-                                <p class="text-secondary small">100% Guaranteed</p>
-                            </div>
-                            <div class="col-md-4 text-center">
-                                <div class="mb-3">
-                                    <i class="bi bi-arrow-repeat fs-4"></i>
-                                </div>
-                                <p class="text-secondary small fw-bold text-uppercase mb-1">LIFETIME WARRANTY</p>
-                                <p class="text-secondary small">Full Protection</p>
-                            </div>
-                        </div>
+                        <ul class="pd-assure">
+                            <li>
+                                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h11v9H3zM14 9.5h4l3 3v3h-7M7 18.5a1.6 1.6 0 1 0 0-.01M17 18.5a1.6 1.6 0 1 0 0-.01"></path></svg>
+                                Express delivery, fully insured
+                            </li>
+                            <li>
+                                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v4h-4"></path></svg>
+                                Lifetime care and service support
+                            </li>
+                        </ul>
                     </div>
                 </div>
+            </section>
 
-                <div class="row mt-5 pt-5">
-                    <div class="col-12">
-                        <h3 class="display-5 fw-normal mb-5">YOU MAY ALSO LIKE</h3>
-                    </div>
-                    <div id="relatedProductsRow" class="col-12">
-                        <div class="row g-3 g-lg-5">
-                            <?php if (!empty($relatedProducts)) : ?>
-                                <?php foreach ($relatedProducts as $related) : ?>
-                                    <div class="col-12 col-sm-6 col-lg-3">
-                                        <a href="viewProduct.php?id=<?= htmlspecialchars($related['id'], ENT_QUOTES) ?>" class="text-decoration-none">
-                                            <div class="product-card text-center rounded-3 p-3 h-100 d-flex flex-column justify-content-between" style="transition: all 0.3s ease;">
-                                                <div>
-                                                    <div class="mb-3 overflow-hidden rounded ratio ratio-1x1">
-                                                        <img src="<?= htmlspecialchars($related['image'], ENT_QUOTES) ?>" alt="<?= htmlspecialchars($related['name'], ENT_QUOTES) ?>" class="w-100 h-100 object-fit-contain p-3">
-                                                    </div>
-                                                    <p class="text-secondary small mb-2 fw-bold text-uppercase"><?= htmlspecialchars($related['category'], ENT_QUOTES) ?></p>
-                                                    <h5 class="text-white mb-3 fw-normal"><?= htmlspecialchars($related['name'], ENT_QUOTES) ?></h5>
-                                                    <p class="text-white fw-bold"><?= formatPrice($related['price']) ?></p>
-                                                </div>
-                                                <button class="btn btn-sm btn-outline-light px-4 mt-2">VIEW PRODUCT</button>
-                                            </div>
-                                        </a>
-                                    </div>
+            <section class="pd-specs" aria-labelledby="pdSpecsH">
+                <div class="hz-wrap pd-specs-in">
+                    <h2 id="pdSpecsH" class="hz-h2" tabindex="-1">Specification</h2>
+                    <dl class="pd-list" id="pdSpecs" tabindex="-1">
+                        <div><dt>Maison</dt><dd><?= e($brand) ?></dd></div>
+                        <div><dt>Model</dt><dd><?= e($product['model']) ?></dd></div>
+                        <div><dt>Catalogue code</dt><dd class="hz-num"><?= e($product['id']) ?></dd></div>
+                        <div><dt>Price</dt><dd class="hz-num"><?= formatPrice($product['price']) ?></dd></div>
+                        <div><dt>Availability</dt><dd class="hz-num"><?= e(stockLine($stock)) ?><?= $stock > 0 ? ', ' . $stock . ' ' . ($stock === 1 ? 'piece' : 'pieces') : '' ?></dd></div>
+                        <div><dt>Provenance</dt><dd>Authenticated</dd></div>
+                    </dl>
+                </div>
+            </section>
+
+            <?php if ($moreSets) : ?>
+                <section class="pd-more" aria-labelledby="pdMoreH">
+                    <div class="hz-wrap">
+                        <div class="pd-more-head">
+                            <h2 id="pdMoreH" class="hz-h2">More from Horologe</h2>
+                            <a class="hz-arrow" href="collections.php">View all<?= $arrowRight ?></a>
+                        </div>
+
+                        <?php if (count($moreSets) > 1) : ?>
+                            <div class="pd-tabs" id="pdTabs" role="tablist" aria-label="More from Horologe" hidden>
+                                <?php foreach ($moreSets as $i => $set) : ?>
+                                    <button type="button" class="pd-tab" role="tab" id="pdTab-<?= e($set['slug']) ?>" aria-controls="pdPanel-<?= e($set['slug']) ?>" aria-selected="<?= $i === 0 ? 'true' : 'false' ?>"<?= $i === 0 ? '' : ' tabindex="-1"' ?>><?= e($set['label']) ?></button>
                                 <?php endforeach; ?>
-                            <?php else : ?>
-                                <div class="col-12">
-                                    <p class="text-secondary">No related products found.</p>
+                            </div>
+                        <?php endif; ?>
+
+                        <?php foreach ($moreSets as $i => $set) : ?>
+                            <div class="pd-panel" id="pdPanel-<?= e($set['slug']) ?>"<?= count($moreSets) > 1 ? ' role="tabpanel" aria-labelledby="pdTab-' . e($set['slug']) . '"' : '' ?><?= $i === 0 ? '' : ' hidden' ?>>
+                                <div class="pd-grid">
+                                    <?php foreach ($set['items'] as $w) : ?>
+                                        <?= pdCard($w) ?>
+                                    <?php endforeach; ?>
                                 </div>
-                            <?php endif; ?>
-                        </div>
+                            </div>
+                        <?php endforeach; ?>
                     </div>
-                </div>
+                </section>
             <?php endif; ?>
-        </div>
-    </section>
+
+            <section class="hz-ink pd-houses" aria-label="Shop by house">
+                <div class="hz-wrap pd-houses-in">
+                    <?php foreach ($houseLogos as [$name, $slug]) : ?>
+                        <a href="collections.php?brand=<?= e($slug) ?>"><img class="pd-logo" src="../assets/images/brands/<?= e($slug) ?>.png" alt="<?= e($name) ?>" onerror="this.outerHTML='<span class=&quot;pd-logo-txt&quot;><?= e($name) ?></span>'"></a>
+                    <?php endforeach; ?>
+                </div>
+            </section>
+        <?php endif; ?>
+    </main>
 
     <?php include '../includes/footer.php'; ?>
 
@@ -172,34 +289,8 @@ function formatPrice($value)
         integrity="sha384-FKyoEForCGlyvwx9Hj09JcYn3nv7wiPVlz7YYwJrWVcXK/BmnVDxM+D2scQbITxI"
         crossorigin="anonymous"></script>
 
+    <script src="../assets/js/product.js"></script>
     <script src="../assets/js/cart.js"></script>
-    <script>
-        const quantityInput = document.getElementById('quantityInput');
-        const increaseBtn = document.getElementById('increaseQty');
-        const decreaseBtn = document.getElementById('decreaseQty');
-        const addToCartBtn = document.getElementById('addToCartBtn');
-
-        if (increaseBtn && quantityInput) {
-            increaseBtn.addEventListener('click', function() {
-                quantityInput.value = parseInt(quantityInput.value, 10) + 1;
-            });
-        }
-
-        if (decreaseBtn && quantityInput) {
-            decreaseBtn.addEventListener('click', function() {
-                if (parseInt(quantityInput.value, 10) > 1) {
-                    quantityInput.value = parseInt(quantityInput.value, 10) - 1;
-                }
-            });
-        }
-
-        if (addToCartBtn && quantityInput) {
-            addToCartBtn.addEventListener('click', function() {
-                const quantity = parseInt(quantityInput.value, 10) || 1;
-                addToCartBtn.dataset.productQuantity = quantity;
-            });
-        }
-    </script>
 </body>
 
 </html>
