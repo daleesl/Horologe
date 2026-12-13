@@ -50,9 +50,15 @@
 .hz-count{display:inline-block;min-width:20px;height:20px;padding:0 5px;background:var(--acc);color:var(--bg);font-size:11px;line-height:20px;letter-spacing:0;text-align:center;font-variant-numeric:tabular-nums}
 .hz-mark{font-family:var(--serif);font-weight:400;font-size:22px;line-height:1;letter-spacing:.34em;padding-left:.34em;text-transform:uppercase;color:var(--fg);text-decoration:none;display:inline-flex;align-items:center;min-height:44px;white-space:nowrap}
 .hz-mark:hover{color:var(--fg)}
-.hz-nav-pill.hz-nav{background:transparent;border-bottom:0;padding-inline:16px}
-.hz-nav-pill .hz-nav-bar{grid-template-columns:auto auto auto;gap:40px;width:max-content;max-width:100%;margin-inline:auto;height:58px;padding-inline:30px 18px;background:rgba(13,13,12,.74);border:1px solid rgba(214,186,132,.24);border-radius:999px;box-shadow:0 18px 40px -22px rgba(0,0,0,.8);animation:hzpill .9s var(--ease) .15s both}
+.hz-nav-pill.hz-nav{position:sticky;top:16px;z-index:1030;background:transparent;border-bottom:0;padding:16px 16px 12px;pointer-events:none}
+.hx-navslot .hz-nav-pill.hz-nav,.cx-navslot .hz-nav-pill.hz-nav{position:relative;top:0;padding-block:0}
+.hz-nav-pill .hz-nav-bar{pointer-events:auto;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:40px;width:max-content;max-width:100%;margin-inline:auto;height:58px;padding-inline:28px;background:rgba(13,13,12,.92);border:1px solid rgba(214,186,132,.24);border-radius:999px;box-shadow:0 18px 40px -22px rgba(0,0,0,.8);animation:hzpill .9s var(--ease) .15s both}
+.hz-nav-pill .hz-sheet{pointer-events:auto}
 .hz-nav-pill .hz-navgroup{gap:24px}
+.hz-nav-pill .hz-navgroup-fill{width:100%}
+.hz-nav-pill .hz-nav-signin{width:100%;justify-content:center;min-height:38px;padding-inline:24px;border:1px solid rgba(214,186,132,.34);border-radius:999px;background:rgba(214,186,132,.08);color:var(--fg);transition:background-color .2s var(--ease),border-color .2s var(--ease),color .2s var(--ease)}
+.hz-nav-pill .hz-nav-signin:hover{background:var(--gold);border-color:var(--gold);color:var(--ink)}
+.hz-nav-pill .hz-nav-signin::after{display:none}
 .hz-nav-pill .hz-navlink::after{bottom:12px}
 .hz-nav-pill .hz-mark{font-size:19px}
 .hz-nav-pill .hz-count{border-radius:999px}
