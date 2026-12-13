@@ -1,6 +1,7 @@
 <?php
-// Set $hzNavPill = true before including to float the nav over a hero (home page).
-$hzNavPill = !empty($hzNavPill);
+// Default to the floating pill nav across all pages; set $hzNavPill = false before including to opt out.
+$hzNavPill = !isset($hzNavPill) ? true : (bool) $hzNavPill;
+$hzSignedIn = !empty($_SESSION['user_id']);
 $hzCurrent = basename($_SERVER['SCRIPT_NAME'] ?? '');
 
 if (empty($GLOBALS['hzSiteAssets'])) {
@@ -48,20 +49,30 @@ $hzIcon = [
 
         <a class="hz-mark" href="index.php" aria-label="Horologe home">Horologe</a>
 
-        <div style="display:flex;align-items:center;justify-content:flex-end">
-            <div class="hz-nav-wide hz-navgroup">
-                <a class="hz-navlink" href="orders.php"<?= $hzCurrent === 'orders.php' ? ' aria-current="page"' : '' ?>><?= $hzIcon['ledger'] ?>Orders</a>
-                <a class="hz-navlink" href="account.php"<?= $hzCurrent === 'account.php' ? ' aria-current="page"' : '' ?>><?= $hzIcon['user'] ?>Account</a>
-                <a class="hz-navlink" href="cart.php" aria-label="Your Collection"<?= $hzCurrent === 'cart.php' ? ' aria-current="page"' : '' ?>><?= $hzIcon['bag'] ?>Collection<span id="cartBadge" class="hz-count hz-num" style="display:none"><span id="cartCount">0</span></span></a>
+        <div style="display:flex;align-items:center;justify-content:flex-end;width:100%">
+            <div class="hz-nav-wide hz-navgroup<?= $hzSignedIn ? '' : ' hz-navgroup-fill' ?>">
+                <?php if ($hzSignedIn) : ?>
+                    <a class="hz-navlink" href="orders.php"<?= $hzCurrent === 'orders.php' ? ' aria-current="page"' : '' ?>><?= $hzIcon['ledger'] ?>Orders</a>
+                    <a class="hz-navlink" href="account.php"<?= $hzCurrent === 'account.php' ? ' aria-current="page"' : '' ?>><?= $hzIcon['user'] ?>Account</a>
+                    <a class="hz-navlink" href="cart.php" aria-label="Your Collection"<?= $hzCurrent === 'cart.php' ? ' aria-current="page"' : '' ?>><?= $hzIcon['bag'] ?>Collection<span id="cartBadge" class="hz-count hz-num" style="display:none"><span id="cartCount">0</span></span></a>
+                <?php else : ?>
+                    <a class="hz-navlink hz-nav-signin" href="../auth/sign-in.php"><?= $hzIcon['user'] ?>Sign in</a>
+                <?php endif; ?>
             </div>
             <div class="hz-nav-narrow" style="align-items:center;margin-right:-12px">
-                <a class="hz-iconbtn" href="account.php" aria-label="Account">
-                    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.5" r="3.6"></circle><path d="M5 20c1.2-3.6 3.9-5.5 7-5.5s5.8 1.9 7 5.5"></path></svg>
-                </a>
-                <a class="hz-iconbtn" href="cart.php" aria-label="Your Collection">
-                    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8.5 6.6 5h10.8L19 8.5"></path><rect x="3.5" y="8.5" width="17" height="10.5"></rect><path d="M3.5 12.5h17M10.5 12.5v2h3v-2"></path></svg>
-                    <span id="cartBadgeNarrow" class="hz-dot-count hz-num" style="display:none" aria-hidden="true">0</span>
-                </a>
+                <?php if ($hzSignedIn) : ?>
+                    <a class="hz-iconbtn" href="account.php" aria-label="Account">
+                        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.5" r="3.6"></circle><path d="M5 20c1.2-3.6 3.9-5.5 7-5.5s5.8 1.9 7 5.5"></path></svg>
+                    </a>
+                    <a class="hz-iconbtn" href="cart.php" aria-label="Your Collection">
+                        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8.5 6.6 5h10.8L19 8.5"></path><rect x="3.5" y="8.5" width="17" height="10.5"></rect><path d="M3.5 12.5h17M10.5 12.5v2h3v-2"></path></svg>
+                        <span id="cartBadgeNarrow" class="hz-dot-count hz-num" style="display:none" aria-hidden="true">0</span>
+                    </a>
+                <?php else : ?>
+                    <a class="hz-iconbtn" href="../auth/sign-in.php" aria-label="Sign in">
+                        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.5" r="3.6"></circle><path d="M5 20c1.2-3.6 3.9-5.5 7-5.5s5.8 1.9 7 5.5"></path></svg>
+                    </a>
+                <?php endif; ?>
             </div>
         </div>
     </div>
@@ -80,9 +91,13 @@ $hzIcon = [
             <?php endforeach; ?>
         </nav>
         <div class="hz-sheet-sub">
-            <a href="orders.php"><?= str_replace('width="18" height="18"', 'width="20" height="20"', $hzIcon['ledger']) ?>Orders</a>
-            <a href="account.php"><?= str_replace('width="18" height="18"', 'width="20" height="20"', $hzIcon['user']) ?>Account</a>
-            <a href="cart.php" style="border-bottom:0"><?= str_replace('width="18" height="18"', 'width="20" height="20"', $hzIcon['bag']) ?>Your Collection</a>
+            <?php if ($hzSignedIn) : ?>
+                <a href="orders.php"><?= str_replace('width="18" height="18"', 'width="20" height="20"', $hzIcon['ledger']) ?>Orders</a>
+                <a href="account.php"><?= str_replace('width="18" height="18"', 'width="20" height="20"', $hzIcon['user']) ?>Account</a>
+                <a href="cart.php" style="border-bottom:0"><?= str_replace('width="18" height="18"', 'width="20" height="20"', $hzIcon['bag']) ?>Your Collection</a>
+            <?php else : ?>
+                <a href="../auth/sign-in.php" style="border-bottom:0"><?= str_replace('width="18" height="18"', 'width="20" height="20"', $hzIcon['user']) ?>Sign in</a>
+            <?php endif; ?>
         </div>
     </div>
 </header>
