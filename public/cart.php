@@ -4,15 +4,74 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 require_once __DIR__ . '/../config/connect.php';
 require_once __DIR__ . '/../classes/cart/CartService.php';
+require_once __DIR__ . '/../classes/products/ProductRepository.php';
+require_once __DIR__ . '/../classes/products/ProductService.php';
 
 $cartService = new CartService();
+$productService = new ProductService(new ProductRepository($conn));
 $cartItems = $cartService->getItems();
 $cartSummary = $cartService->getSummary();
+
+// Enrich cart items with live stock so the stepper caps accurately before hitting the server.
+$stockById = [];
+foreach ($cartItems as $item) {
+    $prod = $productService->getProduct($item['id']);
+    $stockById[$item['id']] = $prod && isset($prod['stock']) ? (int) $prod['stock'] : max(1, (int) $item['quantity']);
+}
+
+// Pick 3 distinct houses with photos for the empty-cart curation so all 3 columns balance.
+$suggestedPieces = [];
+if (empty($cartItems)) {
+    $seenHouses = [];
+    foreach ($productService->getAllProducts() as $p) {
+        if (empty($p['image'])) {
+            continue;
+        }
+        $houseKey = strtolower(brandName($p['brand'] ?? ''));
+        if (isset($seenHouses[$houseKey])) {
+            continue;
+        }
+        $seenHouses[$houseKey] = true;
+        $suggestedPieces[] = $p;
+        if (count($suggestedPieces) === 3) {
+            break;
+        }
+    }
+}
+
+function e($value)
+{
+    return htmlspecialchars((string) $value, ENT_QUOTES);
+}
+
+function brandName($brand)
+{
+    return strcasecmp(trim((string) $brand), 'MontBlac') === 0 ? 'Montblanc' : trim((string) $brand);
+}
 
 function formatPrice($value)
 {
     return '$' . number_format((float) $value, 0, '.', ',');
 }
+
+function resolveImg($imgPath)
+{
+    $imgPath = (string) $imgPath;
+    if ($imgPath !== '' && strpos($imgPath, 'http') !== 0 && strpos($imgPath, '../') !== 0) {
+        return '../' . ltrim($imgPath, '/');
+    }
+    return $imgPath;
+}
+
+$totalPieces = 0;
+foreach ($cartItems as $item) {
+    $totalPieces += (int) $item['quantity'];
+}
+
+$GLOBALS['hzSiteAssets'] = true;
+$hzNavPill = true;
+$isLoggedIn = !empty($_SESSION['user_id']);
+$arrow16 = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M14 7l5 5-5 5"></path></svg>';
 ?>
 <!doctype html>
 <html lang="en">
@@ -20,282 +79,229 @@ function formatPrice($value)
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Your Collection - Horologe</title>
+    <title>Your Cart - Horologe</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet"
         integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
-    <link rel="stylesheet" href="../assets/css/styles.css">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons/font/bootstrap-icons.css">
-    <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300;1,6..72,400&display=swap">
+    <link rel="stylesheet" href="../assets/css/site.css?v=<?= filemtime(__DIR__ . '/../assets/css/site.css') ?>">
+    <link rel="stylesheet" href="../assets/css/cart.css?v=<?= filemtime(__DIR__ . '/../assets/css/cart.css') ?>">
 </head>
 
-<body class="text-secondary">
+<body class="ct-body">
 
     <?php include '../includes/navbar.php'; ?>
 
-    <section class="section-luxe section-ink" style="padding-top: 7rem;">
-        <div class="container">
-            <div class="row mb-5">
-                <div class="col-12">
-                    <span class="eyebrow mb-3">Private Selection</span>
-                    <h1 class="display-3 display-luxe fw-normal text-white mb-2 font-primary">Your Collection</h1>
-                    <p class="text-secondary fs-6"><span id="cartCount">0</span> selected pieces</p>
+    <main class="hz hz-ivory ct" id="ctPage" data-logged-in="<?= $isLoggedIn ? '1' : '0' ?>">
+        <div class="hz-wrap ct-inner">
+
+            <header class="ct-head">
+                <div>
+                    <h1 class="hz-h1">Your <em>Cart</em></h1>
+                    <?php if (!empty($cartItems)) : ?>
+                        <p class="ct-sub" id="ctSubtitle" aria-live="polite">
+                            <span class="hz-num" id="ctSelectedCount"><?= $totalPieces ?></span>
+                            <?= $totalPieces === 1 ? 'piece' : 'pieces' ?> ready for checkout
+                        </p>
+                    <?php endif; ?>
                 </div>
+                <a class="hz-arrow ct-continue" href="collections.php">
+                    Continue browsing
+                    <?= $arrow16 ?>
+                </a>
+            </header>
+
+            <div class="ct-undo" id="ctUndoBar" role="status" aria-live="polite" hidden>
+                <span id="ctUndoText"></span>
+                <button type="button" class="ct-undo-btn" id="ctUndoAction">Undo</button>
             </div>
 
-            <div class="row g-4">
-                <div class="col-lg-8">
-                    <div class="row align-items-center g-4 mb-4 pb-3" style="border-bottom: 1px solid var(--line);">
-                        <div class="col-auto" style="width: 40px;"></div>
-                        <div class="col flex-grow-1">
-                            <p class="text-secondary small text-secondary-bold mb-0">TIMEPIECE</p>
-                        </div>
-                        <div class="col-auto" style="width: 140px;">
-                            <p class="text-secondary small text-secondary-bold mb-0 text-center">
-                                QUANTITY</p>
-                        </div>
-                        <div class="col-auto" style="width: 100px;">
-                            <p class="text-secondary small text-secondary-bold mb-0 text-end">PRICE
-                            </p>
-                        </div>
+            <div class="ct-error" id="ctErrorBar" role="alert" hidden></div>
+
+            <?php if (empty($cartItems)) : ?>
+                <section class="ct-empty" aria-label="Empty cart">
+                    <div class="ct-empty-copy">
+                        <h2 class="hz-h2">Your cart is empty.</h2>
+                        <p class="hz-body">
+                            Explore authenticated timepieces from Patek Philippe, Rolex, Cartier, and Montblanc.
+                        </p>
+                        <a class="ct-btn ct-btn-primary" href="collections.php">
+                            Explore the Collections
+                            <?= $arrow16 ?>
+                        </a>
                     </div>
 
-                    <div id="productsContainer">
-                        <?php if (empty($cartItems)): ?>
-                            <div class="glass-panel text-center p-5 text-secondary">
-                                <p>No items in your collection yet</p>
+                    <?php if (!empty($suggestedPieces)) : ?>
+                        <div class="ct-picks">
+                            <h3 class="hz-label ct-picks-label">From the collection</h3>
+                            <div class="ct-picks-grid">
+                                <?php foreach ($suggestedPieces as $piece) : ?>
+                                    <a class="ct-pick" href="viewProduct.php?id=<?= e($piece['id']) ?>">
+                                        <span class="ct-pick-frame">
+                                            <img src="<?= e(resolveImg($piece['image'])) ?>"
+                                                alt="<?= e(brandName($piece['brand']) . ' ' . $piece['model']) ?>"
+                                                loading="lazy" decoding="async">
+                                        </span>
+                                        <span class="ct-pick-house hz-label"><?= e(brandName($piece['brand'])) ?></span>
+                                        <span class="ct-pick-name"><?= e($piece['model']) ?></span>
+                                        <span class="ct-pick-price hz-num"><?= formatPrice($piece['price']) ?></span>
+                                    </a>
+                                <?php endforeach; ?>
                             </div>
-                        <?php else: ?>
-                            <?php foreach ($cartItems as $item): ?>
-                                <div class="pb-4 mb-4 cart-item"
-                                    style="border-bottom: 1px solid var(--line);"
-                                    data-product-id="<?= htmlspecialchars($item['id'], ENT_QUOTES) ?>"
-                                    data-unit-price="<?= htmlspecialchars($item['price'], ENT_QUOTES) ?>">
-                                    <div class="row align-items-center g-4">
-                                        <div class="col-auto" style="width: 40px;">
-                                            <div class="form-check">
-                                                <input class="form-check-input select-item" type="checkbox" checked
-                                                    data-product-id="<?= htmlspecialchars($item['id'], ENT_QUOTES) ?>">
-                                            </div>
-                                        </div>
+                        </div>
+                    <?php endif; ?>
+                </section>
+            <?php else : ?>
+                <div class="ct-layout" id="ctLayout">
 
-                                        <div class="col-auto p-3 product-image-frame" style="width: 175px;">
-                                            <?php
-                                            $imgPath = $item['image'];
-                                            if (strpos($imgPath, 'http') !== 0 && strpos($imgPath, '../') !== 0) {
-                                                $imgPath = '../' . ltrim($imgPath, '/');
-                                            }
-                                            ?>
-                                            <img src="<?= htmlspecialchars($imgPath, ENT_QUOTES) ?>"
-                                                alt="<?= htmlspecialchars($item['name'], ENT_QUOTES) ?>" class="w-100"
-                                                style="width: 100%; height: 150px; object-fit: contain;">
-                                        </div>
+                    <section class="ct-ledger" aria-label="Selected timepieces">
+                        <div class="ct-bar">
+                            <label class="ct-check-wrap ct-select-all">
+                                <input type="checkbox" id="ctSelectAll" class="ct-check" checked>
+                                <span class="ct-check-box" aria-hidden="true"></span>
+                                <span class="hz-label">Select all</span>
+                            </label>
+                            <button type="button" class="ct-remove-selected" id="ctRemoveSelected">
+                                Remove selected
+                            </button>
+                        </div>
 
-                                        <div class="col flex-grow-1">
-                                            <p class="text-secondary small mb-1" style="letter-spacing: 0.05rem;">
-                                                <?= htmlspecialchars($item['category'], ENT_QUOTES) ?>
-                                            </p>
-                                            <h6 class="text-white mb-0" style="font-size: 1rem;">
-                                                <?= htmlspecialchars($item['name'], ENT_QUOTES) ?>
-                                            </h6>
-                                        </div>
+                        <ul class="ct-list" id="productsContainer">
+                            <?php foreach ($cartItems as $item) :
+                                $id = (string) $item['id'];
+                                $qty = max(1, (int) $item['quantity']);
+                                $unitPrice = (float) $item['price'];
+                                $lineTotal = $unitPrice * $qty;
+                                $stock = $stockById[$id] ?? $qty;
+                                $house = brandName($item['category'] ?? '');
+                                $imgPath = resolveImg($item['image'] ?? '');
+                                $stockNote = $stock <= 0 ? 'Out of stock' : ($stock <= 5 ? 'Only ' . $stock . ' available' : 'In stock');
+                            ?>
+                                <li class="ct-row cart-item"
+                                    data-product-id="<?= e($id) ?>"
+                                    data-unit-price="<?= e($unitPrice) ?>"
+                                    data-stock="<?= $stock ?>"
+                                    data-name="<?= e($item['name']) ?>">
 
-                                        <div class="col-auto" style="width: 140px;">
-                                            <div class="d-flex align-items-center justify-content-center gap-2">
-                                                <button class="btn btn-sm btn-outline-secondary px-2 py-1 btn-decrease"
-                                                    data-product-id="<?= htmlspecialchars($item['id'], ENT_QUOTES) ?>">−</button>
-                                                <input type="number"
-                                                    value="<?= htmlspecialchars($item['quantity'], ENT_QUOTES) ?>" readonly
-                                                    class="form-control form-control-sm item-qty"
-                                                    style="width: 50px; text-align: center;">
-                                                <button class="btn btn-sm btn-outline-secondary px-2 py-1 btn-increase"
-                                                    data-product-id="<?= htmlspecialchars($item['id'], ENT_QUOTES) ?>">+</button>
-                                            </div>
-                                        </div>
+                                    <label class="ct-check-wrap ct-row-check">
+                                        <input type="checkbox" class="ct-check select-item" checked
+                                            data-product-id="<?= e($id) ?>"
+                                            aria-label="Select <?= e($item['name']) ?>">
+                                        <span class="ct-check-box" aria-hidden="true"></span>
+                                    </label>
 
-                                        <div class="col-auto" style="width: 100px;">
-                                            <div class="text-end">
-                                                <p class="text-gold font-primary fs-5 mb-2 item-price"
-                                                    data-raw-price="<?= htmlspecialchars($item['price'], ENT_QUOTES) ?>">
-                                                    <?= formatPrice($item['price']) ?>
-                                                </p>
-                                                <a href="#" class="text-secondary text-decoration-none small link-remove"
-                                                    data-product-id="<?= htmlspecialchars($item['id'], ENT_QUOTES) ?>">
-                                                    <i class="bi bi-trash"></i> Remove
-                                                </a>
-                                            </div>
-                                        </div>
+                                    <a class="ct-thumb" href="viewProduct.php?id=<?= e($id) ?>" aria-label="View <?= e($item['name']) ?>">
+                                        <img src="<?= e($imgPath) ?>" alt="<?= e($item['name']) ?>" loading="lazy" decoding="async">
+                                    </a>
+
+                                    <div class="ct-meta">
+                                        <span class="ct-house hz-label"><?= e($house) ?></span>
+                                        <h2 class="ct-name">
+                                            <a href="viewProduct.php?id=<?= e($id) ?>"><?= e($item['name']) ?></a>
+                                        </h2>
+                                        <p class="ct-stock<?= $stock <= 5 ? ' is-low' : '' ?>"><?= e($stockNote) ?></p>
+                                        <p class="ct-row-msg" role="status" aria-live="polite" hidden></p>
                                     </div>
-                                </div>
+
+                                    <div class="ct-qty-col">
+                                        <div class="ct-stepper" role="group" aria-label="Quantity for <?= e($item['name']) ?>">
+                                            <button type="button" class="ct-step btn-decrease"
+                                                data-product-id="<?= e($id) ?>"
+                                                aria-label="Decrease quantity of <?= e($item['name']) ?>"
+                                                <?= $qty <= 1 ? 'disabled' : '' ?>>
+                                                <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 12h14"></path></svg>
+                                            </button>
+                                            <input type="number" class="ct-qty-input item-qty hz-num"
+                                                value="<?= $qty ?>" min="1" max="<?= max(1, $stock) ?>"
+                                                aria-label="Quantity" readonly>
+                                            <button type="button" class="ct-step btn-increase"
+                                                data-product-id="<?= e($id) ?>"
+                                                aria-label="Increase quantity of <?= e($item['name']) ?>"
+                                                <?= $qty >= $stock ? 'disabled' : '' ?>>
+                                                <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 5v14M5 12h14"></path></svg>
+                                            </button>
+                                        </div>
+                                        <button type="button" class="ct-remove link-remove" data-product-id="<?= e($id) ?>">
+                                            Remove
+                                        </button>
+                                    </div>
+
+                                    <div class="ct-price-col">
+                                        <span class="ct-line-total item-price hz-num" data-raw-price="<?= e($unitPrice) ?>">
+                                            <?= formatPrice($lineTotal) ?>
+                                        </span>
+                                        <span class="ct-unit-note hz-num"<?= $qty > 1 ? '' : ' hidden' ?>>
+                                            <?= formatPrice($unitPrice) ?> each
+                                        </span>
+                                    </div>
+                                </li>
                             <?php endforeach; ?>
-                        <?php endif; ?>
-                    </div>
+                        </ul>
+                    </section>
+
+                    <aside class="ct-aside" aria-label="Order summary">
+                        <div class="ct-summary">
+                            <h2 class="ct-sum-title">Order summary</h2>
+
+                            <dl class="ct-sum-rows">
+                                <div class="ct-sum-row">
+                                    <dt>Selected pieces</dt>
+                                    <dd class="hz-num" id="ctSummaryPieces"><?= $totalPieces ?></dd>
+                                </div>
+                                <div class="ct-sum-row">
+                                    <dt>Subtotal</dt>
+                                    <dd class="hz-num" id="subtotal"><?= formatPrice($cartSummary['subtotal']) ?></dd>
+                                </div>
+                                <div class="ct-sum-row">
+                                    <dt>Insured shipping</dt>
+                                    <dd id="shipping">Complimentary</dd>
+                                </div>
+                            </dl>
+
+                            <div class="ct-sum-total">
+                                <span>Total</span>
+                                <span class="ct-total-val hz-num" id="total"><?= formatPrice($cartSummary['subtotal']) ?></span>
+                            </div>
+
+                            <p class="ct-sum-hint" id="ctCheckoutHint" role="status" aria-live="polite" hidden>
+                                Select at least one piece above to proceed.
+                            </p>
+
+                            <button type="button" id="proceedCheckout" class="ct-btn ct-btn-primary ct-checkout-btn">
+                                Proceed to Checkout
+                                <?= $arrow16 ?>
+                            </button>
+
+                            <ul class="ct-assurances">
+                                <li>
+                                    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3.5V12c0 4.6-3.2 7.8-7 9-3.8-1.2-7-4.4-7-9V6.5L12 3z"></path><path d="M9.2 12.2l2 2 3.8-4"></path></svg>
+                                    <span>Authenticated provenance on every reference</span>
+                                </li>
+                                <li>
+                                    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12"></rect><path d="M3 10h18"></path></svg>
+                                    <span>Secure checkout via PayPal</span>
+                                </li>
+                                <li>
+                                    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h11v10H3zM14 10h4l3 3v4h-7"></path><circle cx="7.5" cy="17.5" r="1.5"></circle><circle cx="17.5" cy="17.5" r="1.5"></circle></svg>
+                                    <span>Complimentary insured express delivery</span>
+                                </li>
+                            </ul>
+                        </div>
+                    </aside>
+
                 </div>
+            <?php endif; ?>
 
-                <div class="col-lg-4">
-                    <div class="cart-summary p-4 position-sticky"
-                        style="top: 100px; z-index: 1020;">
-                        <h3 class="h5 text-white mb-4 text-secondary-bold">SUMMARY</h3>
-
-                        <div class="d-flex justify-content-between mb-3 fs-6">
-                            <span class="text-secondary">SUBTOTAL</span>
-                            <span class="text-white" id="subtotal"><?= formatPrice($cartSummary['subtotal']) ?></span>
-                        </div>
-
-                        <div class="d-flex justify-content-between mb-4 fs-6">
-                            <span class="text-secondary">SHIPPING</span>
-                            <span class="text-secondary" id="shipping">COMPLIMENTARY</span>
-                        </div>
-
-                        <div class="d-flex justify-content-between pt-3 mb-4" style="border-top: 1px solid var(--line);">
-                            <span class="text-white fw-bold">TOTAL</span>
-                            <span class="text-white fw-bold"
-                                id="total"><?= formatPrice($cartSummary['subtotal']) ?></span>
-                        </div>
-
-                        <button id="proceedCheckout" class="btn btn-light w-100 fw-bold py-3">Proceed to Checkout</button>
-                        <p class="text-center text-secondary small mt-3 text-secondary-bold">SECURE CHECKOUT WITH ENCRYPTED PROTECTION</p>
-                    </div>
-                </div>
-            </div>
         </div>
-    </section>
+    </main>
 
-    <div class="modal fade" id="emptyCartModal" tabindex="-1" aria-labelledby="emptyCartModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content bg-dark text-light">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="emptyCartModalLabel">No Items Selected</h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
-                        aria-label="Close"></button>
-                </div>
-                <div class="modal-body fs-6">
-                    <p class="text-white text-secondary">
-                        You must select at least one item to proceed to checkout.
-                    </p>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary text-white" data-bs-dismiss="modal">OK</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-
+    <?php include '../includes/footer.php'; ?>
+    <?php include '../includes/chatbot.php'; ?>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"
         integrity="sha384-FKyoEForCGlyvwx9Hj09JcYn3nv7wiPVlz7YYwJrWVcXK/BmnVDxM+D2scQbITxI"
         crossorigin="anonymous"></script>
-
-    <script src="../assets/js/cart.js"></script>
-    <script>
-        const IS_LOGGED_IN = <?php echo isset($_SESSION['user_id']) ? 'true' : 'false'; ?>;
-        async function postForm(url, data) {
-            const res = await fetch(url, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                body: new URLSearchParams(data)
-            });
-            return res.json();
-        }
-
-        function collectSelectedIds() {
-            const ids = [];
-            document.querySelectorAll('.select-item').forEach(box => {
-                if (box.checked) {
-                    ids.push(box.dataset.productId);
-                }
-            });
-            return ids;
-        }
-
-        function recalcSummary() {
-            let subtotal = 0;
-            document.querySelectorAll('.cart-item').forEach(item => {
-                const checkbox = item.querySelector('.select-item');
-                if (!checkbox || !checkbox.checked) {
-                    return;
-                }
-                const unit = parseFloat(item.dataset.unitPrice || '0');
-                const qtyInput = item.querySelector('.item-qty');
-                const qty = qtyInput ? parseInt(qtyInput.value, 10) || 0 : 0;
-                subtotal += unit * qty;
-            });
-
-            const subtotalEl = document.getElementById('subtotal');
-            const totalEl = document.getElementById('total');
-            if (subtotalEl) {
-                subtotalEl.textContent = formatPrice(subtotal);
-            }
-            if (totalEl) {
-                totalEl.textContent = formatPrice(subtotal);
-            }
-        }
-
-        function attachQuantityHandlers() {
-            document.querySelectorAll('.btn-increase').forEach(btn => {
-                btn.addEventListener('click', async (e) => {
-                    e.preventDefault();
-                    const id = btn.dataset.productId;
-                    const input = btn.parentElement.querySelector('input');
-                    const newQty = parseInt(input.value, 10) + 1;
-                    await postForm('../actions/cart/update.php', { product_id: id, quantity: newQty });
-                    window.location.reload();
-                });
-            });
-
-            document.querySelectorAll('.btn-decrease').forEach(btn => {
-                btn.addEventListener('click', async (e) => {
-                    e.preventDefault();
-                    const id = btn.dataset.productId;
-                    const input = btn.parentElement.querySelector('input');
-                    const current = parseInt(input.value, 10);
-                    const newQty = Math.max(1, current - 1);
-                    await postForm('../actions/cart/update.php', { product_id: id, quantity: newQty });
-                    window.location.reload();
-                });
-            });
-        }
-
-        function attachRemoveHandlers() {
-            document.querySelectorAll('.link-remove').forEach(link => {
-                link.addEventListener('click', async (e) => {
-                    e.preventDefault();
-                    const id = link.dataset.productId;
-                    await postForm('../actions/cart/remove.php', { product_id: id });
-                    window.location.reload();
-                });
-            });
-        }
-
-        document.addEventListener('DOMContentLoaded', function () {
-            attachQuantityHandlers();
-            attachRemoveHandlers();
-            document.querySelectorAll('.select-item').forEach(box => {
-                box.addEventListener('change', recalcSummary);
-            });
-            recalcSummary();
-
-            const checkoutBtn = document.getElementById('proceedCheckout');
-            if (checkoutBtn) {
-                checkoutBtn.addEventListener('click', async (e) => {
-                    e.preventDefault();
-                    if (!IS_LOGGED_IN) {
-                        window.location.href = '../auth/sign-in.php';
-                        return;
-                    }
-                    const selectedIds = collectSelectedIds();
-                    if (selectedIds.length === 0) {
-                        const emptyCartModal = new bootstrap.Modal(document.getElementById('emptyCartModal'));
-                        emptyCartModal.show();
-                        return;
-                    }
-                    await postForm('../actions/cart/select.php', { selected_ids: selectedIds.join(',') });
-                    window.location.href = 'checkout.php';
-                });
-
-            }
-        });
-    </script>
+    <script src="../assets/js/cart.js?v=<?= filemtime(__DIR__ . '/../assets/js/cart.js') ?>"></script>
+    <script src="../assets/js/cart-page.js?v=<?= filemtime(__DIR__ . '/../assets/js/cart-page.js') ?>"></script>
 </body>
 
 </html>
