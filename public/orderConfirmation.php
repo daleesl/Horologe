@@ -196,7 +196,7 @@ function formatPrice($value)
         integrity="sha384-FKyoEForCGlyvwx9Hj09JcYn3nv7wiPVlz7YYwJrWVcXK/BmnVDxM+D2scQbITxI"
         crossorigin="anonymous"></script>
 
-    <script src="../assets/js/cart.js"></script>
+    <script src="../assets/js/cart.js?v=<?= filemtime(__DIR__ . '/../assets/js/cart.js') ?>"></script>
     <script>
         function hydrateFromSession() {
             const params = new URLSearchParams(window.location.search);

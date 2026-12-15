@@ -51,16 +51,31 @@ async function cartRequest(endpoint, data = null) {
     return dataJson;
 }
 
+function isUserSignedIn() {
+    const nav = document.querySelector('.hz-nav[data-signed-in]');
+    return nav ? nav.dataset.signedIn === '1' : false;
+}
+
+function redirectToSignIn(url) {
+    window.location.href = url || '../auth/sign-in.php';
+    return new Promise(() => {});
+}
+
 async function addToCart(product, quantity) {
+    if (!isUserSignedIn()) {
+        return redirectToSignIn();
+    }
     const res = await cartRequest('add.php', {
         product_id: product.id,
         quantity: quantity
     });
+    if (res && res.login_url) {
+        return redirectToSignIn(res.login_url);
+    }
     if (!res || res.error) {
         throw new Error(res ? res.error : 'Unknown error');
     }
     await updateCartCountDisplay();
-    showCartNotification(`${product.name} added to cart!`);
 }
 
 async function removeFromCart(productId) {
@@ -111,19 +126,8 @@ function formatPrice(price) {
 
 
 
-function showCartNotification(message) {
-    const notification = document.createElement('div');
-    notification.className = 'alert alert-info position-fixed bottom-0 end-0 m-3';
-    notification.style.zIndex = '9999';
-    notification.textContent = message;
-    notification.style.minWidth = '300px';
-    
-    document.body.appendChild(notification);
-    
-    // Remove after 3 seconds
-    setTimeout(() => {
-        notification.remove();
-    }, 3000);
+function showCartNotification() {
+    // Bottom-right toast intentionally suppressed; button state and badge reflect cart updates.
 }
 
 
@@ -151,6 +155,10 @@ function attachAddToCartButtons() {
     buttons.forEach(btn => {
         btn.addEventListener('click', async function(event) {
             event.preventDefault();
+            if (!isUserSignedIn()) {
+                redirectToSignIn();
+                return;
+            }
             const product = buildProductFromDataset(btn);
             if (!product.id) {
                 return;

@@ -477,7 +477,7 @@ $GLOBALS['hzSiteAssets'] = true; // site.css and fonts are linked in <head>
         integrity="sha384-FKyoEForCGlyvwx9Hj09JcYn3nv7wiPVlz7YYwJrWVcXK/BmnVDxM+D2scQbITxI"
         crossorigin="anonymous"></script>
 
-    <script src="../assets/js/cart.js"></script>
+    <script src="../assets/js/cart.js?v=<?= filemtime(__DIR__ . '/../assets/js/cart.js') ?>"></script>
     <script src="../assets/js/collections.js"></script>
 </body>
 

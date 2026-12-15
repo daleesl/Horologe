@@ -1,5 +1,7 @@
 <?php
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 require_once __DIR__ . '/../config/connect.php';
 
 if (!isset($_SESSION['user_id'])) {
@@ -15,17 +17,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['logout'])) {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['logout'])) {
-    $firstName = trim((string)($_POST['first_name'] ?? ''));
-    $lastName = trim((string)($_POST['last_name'] ?? ''));
-    $email = trim((string)($_POST['email'] ?? ''));
-    $phone = trim((string)($_POST['phone'] ?? ''));
+    $firstName = trim((string) ($_POST['first_name'] ?? ''));
+    $lastName = trim((string) ($_POST['last_name'] ?? ''));
+    $email = trim((string) ($_POST['email'] ?? ''));
+    $phone = trim((string) ($_POST['phone'] ?? ''));
 
     $errors = [];
     if ($firstName === '' || $lastName === '') {
         $errors[] = 'First and last name are required.';
     }
     if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        $errors[] = 'A valid email address is required.';
+        $errors[] = 'Enter a valid email address.';
+    }
+    if ($phone !== '' && !preg_match('/^[0-9+\-\s()]{7,20}$/', $phone)) {
+        $errors[] = 'Enter a valid phone number (7–20 digits or symbols).';
     }
 
     if (empty($errors)) {
@@ -35,7 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['logout'])) {
             $check->execute();
             $res = $check->get_result();
             if ($res && $res->fetch_assoc()) {
-                $errors[] = 'Email is already in use by another account.';
+                $errors[] = 'That email address is already linked to another account.';
             }
             $check->close();
         }
@@ -56,15 +61,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['logout'])) {
                 header('Location: account.php?updated=1');
                 exit();
             } else {
-                $errors[] = 'Failed to save changes. Please try again.';
+                $errors[] = 'Could not save your changes. Please try again.';
             }
             $upd->close();
         } else {
-            $errors[] = 'Failed to prepare update statement.';
+            $errors[] = 'Could not prepare the update. Please try again.';
         }
     }
+
     if (!empty($errors)) {
         $_SESSION['account_update_errors'] = $errors;
+        $_SESSION['account_old_input'] = [
+            'first_name' => $firstName,
+            'last_name' => $lastName,
+            'email' => $email,
+            'phone' => $phone,
+        ];
         header('Location: account.php?updated=0');
         exit();
     }
@@ -72,187 +84,262 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['logout'])) {
 
 $user = [
     'first_name' => $_SESSION['fname'] ?? '',
-    'last_name'  => $_SESSION['lname'] ?? '',
-    'email'      => '',
-    'phone'      => '',
+    'last_name' => $_SESSION['lname'] ?? '',
+    'email' => '',
+    'phone' => '',
+    'status' => 'active',
+    'created_at' => null,
+    'updated_at' => null,
 ];
 
 $userId = $_SESSION['user_id'];
-$stmt = $conn->prepare('SELECT email, phone_number FROM users WHERE user_id = ? LIMIT 1');
+$stmt = $conn->prepare('SELECT fname, lname, email, phone_number, status, created_at, updated_at FROM users WHERE user_id = ? LIMIT 1');
 if ($stmt) {
     $stmt->bind_param('s', $userId);
     if ($stmt->execute()) {
         $result = $stmt->get_result();
         if ($row = $result->fetch_assoc()) {
+            $user['first_name'] = $row['fname'] ?? $user['first_name'];
+            $user['last_name'] = $row['lname'] ?? $user['last_name'];
             $user['email'] = $row['email'] ?? '';
             $user['phone'] = $row['phone_number'] ?? '';
+            $user['status'] = $row['status'] ?? 'active';
+            $user['created_at'] = $row['created_at'] ?? null;
+            $user['updated_at'] = $row['updated_at'] ?? null;
         }
     }
     $stmt->close();
 }
-?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Account Settings</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
-    <link rel="stylesheet" href="../assets/css/styles.css">
-</head>
-<body class="bg-black text-light">
 
-<?php include '../includes/navbar.php'; ?>
-
-<?php
-if (isset($_GET['updated'])) {
-    if ($_GET['updated'] === '1') {
-        echo '<div class="container mt-4"><div class="alert alert-success">Account updated successfully.</div></div>';
-    } else {
-        $errs = $_SESSION['account_update_errors'] ?? [];
-        unset($_SESSION['account_update_errors']);
-        if (!empty($errs)) {
-            echo '<div class="container mt-4"><div class="alert alert-danger"><ul>';
-            foreach ($errs as $e) echo '<li>' . htmlspecialchars($e) . '</li>';
-            echo '</ul></div></div>';
-        } else {
-            echo '<div class="container mt-4"><div class="alert alert-danger">Failed to update account.</div></div>';
+$orderCount = 0;
+$ordStmt = $conn->prepare('SELECT COUNT(*) AS cnt FROM orders WHERE user_id = ?');
+if ($ordStmt) {
+    $ordStmt->bind_param('s', $userId);
+    if ($ordStmt->execute()) {
+        $ordRes = $ordStmt->get_result();
+        if ($ordRow = $ordRes->fetch_assoc()) {
+            $orderCount = (int) ($ordRow['cnt'] ?? 0);
         }
     }
+    $ordStmt->close();
 }
+
+$updateState = $_GET['updated'] ?? null;
+$flashErrors = [];
+$formValues = $user;
+
+if ($updateState === '0') {
+    $flashErrors = $_SESSION['account_update_errors'] ?? ['Could not update your account. Please try again.'];
+    if (!empty($_SESSION['account_old_input'])) {
+        $formValues = array_merge($formValues, $_SESSION['account_old_input']);
+    }
+    unset($_SESSION['account_update_errors'], $_SESSION['account_old_input']);
+}
+
+function e($value)
+{
+    return htmlspecialchars((string) $value, ENT_QUOTES);
+}
+
+$fullName = trim($user['first_name'] . ' ' . $user['last_name']);
+$initials = strtoupper(
+    ($user['first_name'] !== '' ? substr($user['first_name'], 0, 1) : '') .
+    ($user['last_name'] !== '' ? substr($user['last_name'], 0, 1) : '')
+);
+if ($initials === '') {
+    $initials = 'H';
+}
+
+$memberSince = $user['created_at'] ? date('M Y', strtotime($user['created_at'])) : '—';
+$lastUpdated = $user['updated_at'] ? date('M j, Y', strtotime($user['updated_at'])) : null;
+
+$GLOBALS['hzSiteAssets'] = true;
+$hzNavPill = true;
+$arrow16 = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M14 7l5 5-5 5"></path></svg>';
 ?>
+<!doctype html>
+<html lang="en">
 
-<div class="container-fluid min-vh-100">
-    <div class="row flex-nowrap min-vh-100">
-        <main class="col-12 col-xl-11 mx-auto py-4 px-3 px-lg-4">
-            <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between mb-4 gap-2">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Your Account - Horologe</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet"
+        integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300;1,6..72,400&display=swap">
+    <link rel="stylesheet" href="../assets/css/site.css?v=<?= filemtime(__DIR__ . '/../assets/css/site.css') ?>">
+    <link rel="stylesheet" href="../assets/css/account.css?v=<?= filemtime(__DIR__ . '/../assets/css/account.css') ?>">
+</head>
+
+<body class="ac-body">
+
+    <?php include '../includes/navbar.php'; ?>
+
+    <main class="hz hz-ivory ac" id="acPage">
+        <div class="hz-wrap ac-inner">
+
+            <header class="ac-head">
                 <div>
-                    <h3 class="mb-1">Setting</h3>
-                    <p class="text-secondary mb-0">Manage your account details and preferences.</p>
+                    <h1 class="hz-h1">Your <em>Account</em></h1>
+                    <p class="ac-sub">Manage your contact details and order records.</p>
                 </div>
-            </div>
+                <a class="hz-arrow ac-orders-link" href="orders.php">
+                    Order history
+                    <?= $arrow16 ?>
+                </a>
+            </header>
 
-            <div class="card bg-dark border-0 shadow-lg rounded-4">
-                <div class="card-body p-4 p-lg-5">
+            <?php if ($updateState === '1') : ?>
+                <div class="ac-banner ac-banner-ok" role="status" aria-live="polite">
+                    <span>Your account details have been saved.</span>
+                </div>
+            <?php elseif (!empty($flashErrors)) : ?>
+                <div class="ac-banner ac-banner-err" role="alert">
+                    <?php if (count($flashErrors) === 1) : ?>
+                        <span><?= e($flashErrors[0]) ?></span>
+                    <?php else : ?>
+                        <ul>
+                            <?php foreach ($flashErrors as $err) : ?>
+                                <li><?= e($err) ?></li>
+                            <?php endforeach; ?>
+                        </ul>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
 
-                    <div class="modal fade" id="confirmModal" tabindex="-1" aria-labelledby="confirmModalLabel" aria-hidden="true">
-                        <div class="modal-dialog modal-dialog-centered">
-                            <div class="modal-content bg-dark text-light">
-                                <div class="modal-header">
-                                    <h5 class="modal-title" id="confirmModalLabel">Confirm Credential Change</h5>
-                                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-                                </div>
-                                <div class="modal-body fs-6">
-                                    <p class="text-white text-secondary">Are you sure you want to change your account credentials (email, password, or other sensitive information)?<br>This action will update your credentials in the database.</p>
-                                </div>
-                                <div class="modal-footer">
-                                    <button type="button" class="btn btn-secondary text-secondary text-white" data-bs-dismiss="modal">Cancel</button>
-                                    <button type="button" class="btn btn-success text-secondary text-white" id="confirmSaveBtn">Yes, Save Changes</button>
-                                </div>
-                            </div>
+            <div class="ac-layout">
+
+                <aside class="ac-dossier" aria-label="Member overview">
+                    <div class="ac-profile">
+                        <span class="ac-monogram" aria-hidden="true"><?= e($initials) ?></span>
+                        <div class="ac-identity">
+                            <p class="ac-fullname"><?= e($fullName !== '' ? $fullName : 'Horologe Member') ?></p>
+                            <p class="ac-email"><?= e($user['email']) ?></p>
                         </div>
                     </div>
 
-                    <div class="modal fade" id="logoutModal" tabindex="-1" aria-labelledby="logoutModalLabel" aria-hidden="true">
-                        <div class="modal-dialog modal-dialog-centered">
-                            <div class="modal-content bg-dark text-light">
-                                <div class="modal-header">
-                                    <h5 class="modal-title" id="logoutModalLabel">Confirm Logout</h5>
-                                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-                                </div>
-                                <div class="modal-body fs-6">
-                                    <p class="text-white text-secondary">Are you sure you want to logout? Any unsaved changes will be lost.</p>
-                                </div>
-                                <div class="modal-footer">
-                                    <button type="button" class="btn btn-secondary text-secondary text-white" data-bs-dismiss="modal">Cancel</button>
-                                    <button type="button" class="btn btn-danger text-secondary text-white" id="confirmLogoutBtn">Yes, Logout</button>
-                                </div>
+                    <dl class="ac-facts">
+                        <div class="ac-fact">
+                            <dt>Member since</dt>
+                            <dd class="hz-num"><?= e($memberSince) ?></dd>
+                        </div>
+                        <div class="ac-fact">
+                            <dt>Orders</dt>
+                            <dd class="hz-num">
+                                <a class="hz-link" href="orders.php"><?= $orderCount ?> <?= $orderCount === 1 ? 'order' : 'orders' ?></a>
+                            </dd>
+                        </div>
+                        <div class="ac-fact">
+                            <dt>Status</dt>
+                            <dd><?= e(ucfirst($user['status'])) ?></dd>
+                        </div>
+                    </dl>
+
+                    <nav class="ac-links" aria-label="Account shortcuts">
+                        <a href="orders.php">
+                            <span>Order history</span>
+                            <?= $arrow16 ?>
+                        </a>
+                        <a href="cart.php">
+                            <span>Your cart</span>
+                            <?= $arrow16 ?>
+                        </a>
+                    </nav>
+
+                    <div class="ac-session">
+                        <button type="button" class="ac-signout-trigger" id="acSignoutTrigger">
+                            Sign out
+                        </button>
+                        <div class="ac-signout-confirm" id="acSignoutConfirm" hidden>
+                            <p class="ac-signout-note" id="acSignoutNote">Sign out of your Horologe account on this browser?</p>
+                            <div class="ac-signout-actions">
+                                <form method="post" action="account.php">
+                                    <input type="hidden" name="logout" value="1">
+                                    <button type="submit" class="ac-btn ac-btn-danger">Confirm sign out</button>
+                                </form>
+                                <button type="button" class="ac-text-btn" id="acSignoutCancel">Cancel</button>
                             </div>
                         </div>
                     </div>
+                </aside>
 
-                    <form method="post" action="#" class="row g-4" id="accountForm">
-                        <div class="col-12">
-                            <div class="row g-3">
-                                <div class="col-12">
-                                    <label class="form-label text-white fw-semibold text-secondary fs-5">First Name</label>
-                                    <input type="text" class="form-control form-control-lg bg-dark text-secondary border-secondary rounded-3" name="first_name" value="<?php echo htmlspecialchars($user['first_name']); ?>">
-                                </div>
-                                <div class="col-12">
-                                    <label class="form-label text-white fw-semibold text-secondary fs-5">Last Name</label>
-                                    <input type="text" class="form-control form-control-lg bg-dark text-secondary border-secondary rounded-3" name="last_name" value="<?php echo htmlspecialchars($user['last_name']); ?>">
-                                </div>
-                                <div class="col-12">
-                                    <label class="form-label text-white fw-semibold text-secondary fs-5">Email Address</label>
-                                    <input type="email" class="form-control form-control-lg bg-dark text-secondary border-secondary rounded-3" name="email" value="<?php echo htmlspecialchars($user['email']); ?>">
-                                </div>
-                                <div class="col-12">
-                                    <label class="form-label text-white fw-semibold text-secondary fs-5">Phone Number</label>
-                                    <input type="number" class="form-control form-control-lg bg-dark text-secondary border-secondary rounded-3" name="phone" value="<?php echo htmlspecialchars($user['phone']); ?>">
-                                </div>
+                <section class="ac-panel" aria-labelledby="acDetailsTitle">
+                    <div class="ac-panel-head">
+                        <h2 id="acDetailsTitle" class="ac-panel-title">Personal details</h2>
+                        <p class="ac-panel-desc">Used for sign-in, order confirmations, and insured delivery updates.</p>
+                    </div>
+
+                    <form method="post" action="account.php" class="ac-form" id="accountForm"
+                        data-initial-email="<?= e($user['email']) ?>" novalidate>
+
+                        <div class="ac-row-2">
+                            <div class="ac-field">
+                                <label class="ac-label" for="acFirstName">First name</label>
+                                <input type="text" id="acFirstName" name="first_name" class="ac-input"
+                                    value="<?= e($formValues['first_name']) ?>"
+                                    autocomplete="given-name" required>
+                                <p class="ac-field-err" data-err-for="first_name" hidden></p>
+                            </div>
+
+                            <div class="ac-field">
+                                <label class="ac-label" for="acLastName">Last name</label>
+                                <input type="text" id="acLastName" name="last_name" class="ac-input"
+                                    value="<?= e($formValues['last_name']) ?>"
+                                    autocomplete="family-name" required>
+                                <p class="ac-field-err" data-err-for="last_name" hidden></p>
                             </div>
                         </div>
 
-                        <div class="col-12 d-flex justify-content-end gap-2">
-                            <button type="submit" class="btn btn-success btn-lg rounded-pill shadow-sm me-3 text-secondary text-white" id="saveChangesBtn">Save Changes</button>
-                            <button type="button" class="btn btn-outline-light btn-lg text-secondary text-white" id="logoutBtn">Logout</button>
+                        <div class="ac-field">
+                            <label class="ac-label" for="acEmail">Email address</label>
+                            <input type="email" id="acEmail" name="email" class="ac-input"
+                                value="<?= e($formValues['email']) ?>"
+                                autocomplete="email" required>
+                            <p class="ac-field-hint" id="acEmailNote" hidden>
+                                Saving a new email updates the address you use to sign in.
+                            </p>
+                            <p class="ac-field-err" data-err-for="email" hidden></p>
                         </div>
-                    </form>
 
-                    <form id="logoutForm" method="post" style="display:none;">
-                        <input type="hidden" name="logout" value="1">
-                    </form>
+                        <div class="ac-field">
+                            <label class="ac-label" for="acPhone">Phone number</label>
+                            <input type="tel" id="acPhone" name="phone" class="ac-input hz-num"
+                                value="<?= e($formValues['phone']) ?>"
+                                inputmode="tel" autocomplete="tel" placeholder="e.g. 0917 000 0000">
+                            <p class="ac-field-hint">Used for delivery SMS notifications when an order ships.</p>
+                            <p class="ac-field-err" data-err-for="phone" hidden></p>
+                        </div>
 
-                </div>
+                        <div class="ac-form-foot">
+                            <div class="ac-actions">
+                                <button type="submit" class="ac-btn ac-btn-primary" id="saveChangesBtn" disabled>
+                                    Save changes
+                                </button>
+                                <button type="button" class="ac-text-btn" id="discardChangesBtn" hidden>
+                                    Discard changes
+                                </button>
+                            </div>
+                            <?php if ($lastUpdated) : ?>
+                                <p class="ac-updated hz-num">Last updated <?= e($lastUpdated) ?></p>
+                            <?php endif; ?>
+                        </div>
+
+                    </form>
+                </section>
+
             </div>
-        </main>
-    </div>
-</div>
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
-<script src="../assets/js/cart.js"></script>
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    const form = document.getElementById('accountForm');
-    const logoutForm = document.getElementById('logoutForm');
-    const saveBtn = document.getElementById('saveChangesBtn');
-    const logoutBtn = document.getElementById('logoutBtn');
-    const confirmModal = new bootstrap.Modal(document.getElementById('confirmModal'));
-    const confirmSaveBtn = document.getElementById('confirmSaveBtn');
-    const confirmLogoutBtn = document.getElementById('confirmLogoutBtn');
+        </div>
+    </main>
 
-    let submitRequested = false;
+    <?php include '../includes/footer.php'; ?>
+    <?php include '../includes/chatbot.php'; ?>
 
-    saveBtn.addEventListener('click', function (e) {
-        e.preventDefault();
-        confirmModal.show();
-    });
-
-    confirmSaveBtn.addEventListener('click', function () {
-        submitRequested = true;
-        form.submit();
-    });
-
-    logoutBtn.addEventListener('click', function () {
-        confirmModal.hide();
-        const logoutModal = new bootstrap.Modal(document.getElementById('logoutModal'));
-        logoutModal.show();
-    });
-
-    confirmLogoutBtn.addEventListener('click', function () {
-        logoutForm.submit();
-    });
-
-    form.addEventListener('submit', function (e) {
-        if (!submitRequested) {
-            e.preventDefault();
-        } else {
-            submitRequested = false;
-        }
-    });
-});
-</script>
-
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"
+        integrity="sha384-FKyoEForCGlyvwx9Hj09JcYn3nv7wiPVlz7YYwJrWVcXK/BmnVDxM+D2scQbITxI"
+        crossorigin="anonymous"></script>
+    <script src="../assets/js/cart.js?v=<?= filemtime(__DIR__ . '/../assets/js/cart.js') ?>"></script>
+    <script src="../assets/js/account.js?v=<?= filemtime(__DIR__ . '/../assets/js/account.js') ?>"></script>
 </body>
+
 </html>

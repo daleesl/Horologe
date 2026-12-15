@@ -419,9 +419,11 @@ $GLOBALS['hzSiteAssets'] = true; // site.css and fonts are already linked in <he
                 <div class="hx-track">
                     <?php for ($pass = 0; $pass < 2; $pass++) : ?>
                         <div class="hx-mq"<?= $pass ? ' aria-hidden="true"' : '' ?>>
-                            <?php foreach ($houses as $h) : ?>
-                                <a href="collections.php?brand=<?= e($h['slug']) ?>"<?= $pass ? ' tabindex="-1"' : '' ?>><img class="hx-mq-logo" src="../assets/images/brands/<?= e($h['slug']) ?>.png" alt="<?= e($h['name']) ?>" onerror="this.outerHTML='<span class=&quot;hx-mq-txt&quot;><?= e($h['name']) ?></span>'"></a>
-                            <?php endforeach; ?>
+                            <?php for ($rep = 0; $rep < 3; $rep++) : ?>
+                                <?php foreach ($houses as $h) : $dup = ($pass > 0 || $rep > 0); ?>
+                                    <a href="collections.php?brand=<?= e($h['slug']) ?>"<?= $dup ? ' tabindex="-1" aria-hidden="true"' : '' ?>><img class="hx-mq-logo" src="../assets/images/brands/<?= e($h['slug']) ?>.png" alt="<?= $dup ? '' : e($h['name']) ?>" onerror="this.outerHTML='<span class=&quot;hx-mq-txt&quot;><?= e($h['name']) ?></span>'"></a>
+                                <?php endforeach; ?>
+                            <?php endfor; ?>
                         </div>
                     <?php endfor; ?>
                 </div>
@@ -518,7 +520,7 @@ $GLOBALS['hzSiteAssets'] = true; // site.css and fonts are already linked in <he
         integrity="sha384-FKyoEForCGlyvwx9Hj09JcYn3nv7wiPVlz7YYwJrWVcXK/BmnVDxM+D2scQbITxI"
         crossorigin="anonymous"></script>
 
-    <script src="../assets/js/cart.js"></script>
+    <script src="../assets/js/cart.js?v=<?= filemtime(__DIR__ . '/../assets/js/cart.js') ?>"></script>
     <script src="../assets/js/home.js"></script>
 </body>
 
