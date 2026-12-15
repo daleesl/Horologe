@@ -246,7 +246,7 @@ function formatPrice($value)
         </div>
     </div>
 
-    <script src="../assets/js/cart.js"></script>
+    <script src="../assets/js/cart.js?v=<?= filemtime(__DIR__ . '/../assets/js/cart.js') ?>"></script>
     <script>
         const cartItemsData = <?php echo json_encode($cartItems); ?>;
         const userEmailData = <?php echo json_encode($userEmail ?? null); ?>;

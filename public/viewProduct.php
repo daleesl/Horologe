@@ -293,7 +293,7 @@ $GLOBALS['hzSiteAssets'] = true; // site.css and fonts are linked in <head>
         crossorigin="anonymous"></script>
 
     <script src="../assets/js/product.js"></script>
-    <script src="../assets/js/cart.js"></script>
+    <script src="../assets/js/cart.js?v=<?= filemtime(__DIR__ . '/../assets/js/cart.js') ?>"></script>
 </body>
 
 </html>
